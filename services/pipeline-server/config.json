@@ -1,0 +1,27 @@
+{
+    "config": {
+        "pipelines": [
+            {
+                "name": "video_analytics",
+                "source": "gstreamer",
+                "queue_maxsize": 50,
+                "pipeline": "{auto_source} name=source ! decodebin ! videoconvert ! gvadetect model=/models/intel/person-vehicle-bike-detection-crossroad-0078/FP32/person-vehicle-bike-detection-crossroad-0078.xml model-proc=/models/intel/person-vehicle-bike-detection-crossroad-0078/FP32/person-vehicle-bike-detection-crossroad-0078.json threshold=0.5 ! gvatrack tracking-type=short-term-imageless !gvapython name=bridge module=/home/pipeline-server/extensions/frame_bridge.py class=FrameBridge ! fakesink",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "task_context_param": {
+                            "element": {
+                                "name": "bridge",
+                                "property": "kwarg",
+                                "format": "string"
+                            },
+                            "type": "string",
+                            "default": "{}"
+                        }
+                    }
+                },
+                "auto_start": false
+            }
+        ]
+    }
+}

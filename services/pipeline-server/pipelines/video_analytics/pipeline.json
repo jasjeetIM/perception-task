@@ -1,0 +1,19 @@
+{
+  "type": "GStreamer",
+  "template": ["uridecodebin name=source ! video/x-raw ! videoconvert ! gvadetect model=/models/intel/person-vehicle-bike-detection-crossroad-0078/FP32/person-vehicle-bike-detection-crossroad-0078.xml model-proc=/models/intel/person-vehicle-bike-detection-crossroad-0078/FP32/person-vehicle-bike-detection-crossroad-0078.json threshold=0.5 ! gvatrack tracking-type=short-term ! gvapython module=/home/pipeline-server/extensions/frame_bridge.py class=FrameBridge ! fakesink"],
+  "description": "Person/vehicle detection pipeline with per-frame reporting",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "categories": {
+        "type": "array",
+        "items": {"type": "string"},
+        "default": ["person", "vehicle", "bike"]
+      },
+      "task_context": {
+        "type": "string",
+        "default": ""
+      }
+    }
+  }
+}

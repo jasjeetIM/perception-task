@@ -1,0 +1,10 @@
+{
+  "categories": [
+    "person",
+    "bike",
+    "car"
+  ],
+  "videos": [
+    "person-bicycle-car-detection.mp4"
+  ]
+}

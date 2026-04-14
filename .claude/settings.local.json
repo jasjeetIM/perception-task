@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c ' *)",
+      "Bash(docker compose *)",
+      "Bash(curl -s -X POST http://localhost:8080/tasks -H 'Content-Type: application/json' -d '{\"videos\": [\"car-detection.mp4\"], \"categories\": [\"car\"]}')",
+      "Bash(python3 -m json.tool)"
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+.vs/
+.vscode
+.cache
+.idea
+_release
+cmake-build-*/
+vcpkg_installed/
+
+# Python's Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Additional Python artifacts
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local environment overrides (never commit secrets)
+.env
+
+# SSL certificates and keys
+postgres/ssl/*.crt
+postgres/ssl/*.key
+postgres/ssl/*.pem
+
+# Video input files
+videos/*.mp4
+
+# OpenVINO model files (large binaries — download separately)
+models/
+
+# macOS
+.DS_Store

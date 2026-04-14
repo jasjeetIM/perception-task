@@ -1,0 +1,159 @@
+version: "3.9"
+
+networks:
+  dlstreamer-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  analytics:
+
+services:
+
+  tasking-api:
+    build: ./services/tasking-api
+    ports:
+      - "8080:8080"
+    environment:
+      PIPELINE_SERVER_URL: http://pipeline-server:8080
+      REASONING_SERVICE_URL: http://reasoning-service:8081
+      POSTGRES_WRITER_URL: http://postgres-writer:8082
+      POLL_INTERVAL_SECONDS: "3"
+      DEFAULT_TENANT_ID: tenant-a
+      DEFAULT_PRINCIPAL_NAME: writer
+    depends_on:
+      pipeline-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - dlstreamer-net
+
+  pipeline-server:
+    build: ./services/pipeline-server
+    platform: linux/amd64   # Intel DL Streamer image is x86-only; uses Rosetta on Apple Silicon
+    # Port 8080 is the pipeline server REST API (8554 is RTSP only, not used here).
+    # To expose it for debugging, change `expose` below to `ports: ["8554:8080"]`.
+    expose:
+      - "8080"
+    volumes:
+      - ./videos:/videos:ro
+      - ./models:/models:ro   # OpenVINO model files (.xml / .bin)
+    environment:
+      REST_SERVER_PORT: "8080"
+      REASONING_SERVICE_URL: http://reasoning-service:8081
+      POSTGRES_WRITER_URL: http://postgres-writer:8082
+    depends_on:
+      reasoning-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/pipelines"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - dlstreamer-net
+
+  reasoning-service:
+    build: ./services/reasoning-service
+    expose:
+      - "8081"
+    environment:
+      POSTGRES_WRITER_URL: http://postgres-writer:8082
+      CONFIDENCE_THRESHOLD: "0.5"
+      DEFAULT_TENANT_ID: tenant-a
+      DEFAULT_PRINCIPAL_NAME: writer
+    depends_on:
+      postgres-writer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - dlstreamer-net
+
+  postgres-writer:
+    build: ./services/postgres-writer
+    expose:
+      - "8082"
+    env_file:
+      - .env
+    volumes:
+      - ./postgres/ssl:/certs:ro
+    environment:
+      POSTGRES_SSL_CERT: /certs/client.crt
+      POSTGRES_SSL_KEY: /certs/client.key
+      POSTGRES_SSL_ROOT_CERT: /certs/ca.crt
+      WRITER_DEFAULT_TENANT_ID: tenant-a
+      WRITER_DEFAULT_PRINCIPAL_NAME: writer
+      REPORT_ENCRYPTION_KEY: ${REPORT_ENCRYPTION_KEY:-dev-only-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8082/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - dlstreamer-net
+
+  analytics-service:
+    build: ./services/analytics-service
+    volumes:
+      - analytics:/analytics
+      - ./postgres/ssl:/certs:ro
+    environment:
+      ANALYTICS_POSTGRES_DSN: ${ANALYTICS_POSTGRES_DSN:-postgresql://analytics:analytics_dev_password@postgres:5432/reports}
+      ANALYTICS_SSL_ROOT_CERT: /certs/ca.crt
+      ANALYTICS_POLL_INTERVAL_SECONDS: "30"
+      ANALYTICS_OUTPUT_DIR: /analytics
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8083/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - dlstreamer-net
+
+  postgres:
+    image: postgres:16-alpine
+    expose:
+      - "5432"
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./postgres/ssl/server.crt:/var/lib/postgresql/ssl/server.crt:ro
+      - ./postgres/ssl/server.key:/var/lib/postgresql/ssl/server.key:ro
+      - ./postgres/ssl/ca.crt:/var/lib/postgresql/ssl/ca.crt:ro
+      - pgdata:/var/lib/postgresql/data
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: postgres
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - dlstreamer-net
