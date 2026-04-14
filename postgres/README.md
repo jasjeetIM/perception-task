@@ -13,14 +13,14 @@ This directory now defines the secure reporting baseline used by the containeriz
 
 ## Baseline data
 
-`init.sql` seeds one principal, one multi-video task baseline, and one task-video row:
+`init.sql` seeds one principal, one single-video task fixture, and one child `task_videos` row:
 
 - `task-fixture-001`
 - `tenant-a`
 - `person-bicycle-car-detection.mp4`
 - `writer`
 
-These values match the existing working fixture flow and allow the upgraded writer to keep inserting valid rows.
+These values match the existing working fixture flow and allow the writer to insert valid rows immediately after boot.
 
 ## Verification
 
@@ -36,4 +36,4 @@ It also confirms that the new `pipeline_artifacts` table is present and queryabl
 
 ## Mounting note
 
-These files prepare the secure baseline, but the container still needs to mount `postgresql.conf`, `pg_hba.conf`, and the cert directory into the PostgreSQL runtime path. That wiring lives outside this scoped change.
+These files are already mounted by the repo's `docker-compose.yml`. If you reuse the SQL or config elsewhere, make sure `postgresql.conf`, `pg_hba.conf`, and the cert directory are mounted into the PostgreSQL container too.

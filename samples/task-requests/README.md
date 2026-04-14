@@ -2,6 +2,7 @@
 
 Each JSON file in this directory is a ready-to-submit `POST /tasks` body.
 Each sample file targets one video, while [scripts/submit_all_videos.sh](/Users/dhalijs1/playground/terminal-bench/perception-task/scripts/submit_all_videos.sh) combines all of them into one multi-video task.
+Before using these samples, make sure the referenced video filenames exist under `/Users/dhalijs1/playground/terminal-bench/perception-task/videos`.
 
 Example:
 

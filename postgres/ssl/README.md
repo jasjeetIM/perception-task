@@ -1,6 +1,6 @@
 # PostgreSQL SSL Certificates
 
-This directory holds TLS certificates used by the PostgreSQL container. The files are gitignored and must be generated locally before starting the stack.
+This directory holds TLS certificates used by the PostgreSQL container. The files are gitignored. If they are missing on your machine, generate them locally before starting the stack.
 
 ## Required files
 
@@ -8,7 +8,7 @@ This directory holds TLS certificates used by the PostgreSQL container. The file
 |------|---------|
 | `ca.crt` | Certificate Authority (CA) certificate |
 | `server.crt` | Server certificate, signed by the CA |
-| `server.key` | Server private key (must be chmod 600, owned by the postgres user in the container) |
+| `server.key` | Server private key |
 | `client.crt` | Client certificate, signed by the CA |
 | `client.key` | Client private key |
 
@@ -50,19 +50,12 @@ openssl x509 -req -days 365 \
 # 6. Set correct permissions on the server key
 chmod 600 server.key
 
-# 7. Clean up CSRs and the CA key (keep ca.crt for client verification)
+# 7. Clean up temporary signing artifacts
 rm -f server.csr client.csr ca.srl
-```
-
-After generation, the server key must be owned by the `postgres` user inside the container. If you mount this directory as a volume, add the following to your `docker-compose.yml` service or entrypoint to fix ownership at container start:
-
-```bash
-chown postgres:postgres /var/lib/postgresql/ssl/server.key
-chmod 600 /var/lib/postgresql/ssl/server.key
 ```
 
 ## Notes
 
 - All certificate and key files in this directory are gitignored (see `.gitignore`). Never commit private keys or certificates to version control.
-- `server.key` **must** be chmod 600 and owned by the `postgres` user in the container; PostgreSQL will refuse to start SSL if the permissions are too permissive.
+- `server.key` should be `chmod 600`. If PostgreSQL refuses to start SSL on your machine, check the mounted key permissions first.
 - For production, replace the self-signed certificates with certificates issued by a trusted CA (e.g., Let's Encrypt or your organisation's internal PKI).

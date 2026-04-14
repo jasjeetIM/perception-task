@@ -1,6 +1,6 @@
 # DL Streamer — Deployment Guide
 
-Operational reference for the Docker Compose-based deployment of the DL Streamer microservices stack.
+Operational reference for running the DL Streamer microservices stack locally with Docker Compose.
 
 ---
 
@@ -34,7 +34,7 @@ Operational reference for the Docker Compose-based deployment of the DL Streamer
                         └─────────────────────────────────────────────┘
 ```
 
-All inter-service communication stays inside the Docker bridge network. Only `tasking-api` is exposed to the host on port 8080.
+All inter-service communication stays inside the Docker bridge network. Only `tasking-api` is exposed to the host on port 8080. `analytics-service` also starts as part of the stack, but it is internal-only and writes derived rollups to the named `analytics` volume.
 
 ---
 
@@ -42,7 +42,53 @@ All inter-service communication stays inside the Docker bridge network. Only `ta
 
 - [Docker](https://docs.docker.com/get-docker/) 24+
 - [Docker Compose](https://docs.docker.com/compose/install/) v2.20+ (bundled with Docker Desktop)
+- `openssl` if you need to generate local PostgreSQL TLS certificates
 - OpenVINO model files placed under `models/`
+- Video files placed under `videos/`
+
+The `.env`, `postgres/ssl/*`, `models/`, and `videos/` inputs are local-machine assets. They are required at runtime but are not fully committed with the repo.
+
+On Apple Silicon, Docker Desktop must be able to run `linux/amd64` containers because `pipeline-server` uses Intel's x86-only DL Streamer image.
+
+## Quickstart
+
+For a clean first run on a new machine:
+
+1. Create the Compose env file:
+
+```bash
+cp .env.example .env
+```
+
+2. Make sure the required PostgreSQL TLS files exist under `postgres/ssl/`.
+   If they do not, generate them with [postgres/ssl/README.md](postgres/ssl/README.md).
+
+3. Download the OpenVINO detection model into `models/`.
+
+4. Put your input videos in `videos/`.
+   The sample request files in `samples/task-requests/` expect the current video filenames in that directory.
+
+5. Start the stack:
+
+```bash
+docker compose up --build -d
+```
+
+6. Wait for the API to become healthy:
+
+```bash
+curl -sS http://127.0.0.1:8080/health
+```
+
+7. Submit either one sample request or the combined multi-video task:
+
+```bash
+curl -X POST http://127.0.0.1:8080/tasks \
+  -H 'Content-Type: application/json' \
+  --data @samples/task-requests/car-detection.json
+
+./scripts/submit_all_videos.sh
+```
 
 ### Download the detection model
 
@@ -56,8 +102,8 @@ omz_downloader \
   --output_dir models/
 ```
 
-The downloader places the `.xml` and `.bin` files under
-`models/intel/person-vehicle-bike-detection-crossroad-0078/`.
+The downloader places the model files under
+`models/intel/person-vehicle-bike-detection-crossroad-0078/FP32/`.
 The `pipeline-server` container mounts `./models` at `/models`.
 
 ---
@@ -65,7 +111,7 @@ The `pipeline-server` container mounts `./models` at `/models`.
 ## SSL Certificate Setup
 
 Mutual-TLS between `postgres-writer` and PostgreSQL requires certificates in `postgres/ssl/`.
-See [postgres/ssl/README.md](postgres/ssl/README.md) for generation instructions.
+If those files are missing on your machine, generate them with [postgres/ssl/README.md](postgres/ssl/README.md).
 
 Required files (all excluded from version control):
 
@@ -98,21 +144,22 @@ This keeps the end-to-end flow intact while moving policy enforcement into Postg
 
 ## Environment Configuration
 
-Copy the committed template and adjust values for your environment:
+Docker Compose reads `.env` in the repo root. A committed starter file is provided at `.env.example`:
 
 ```bash
-cp .env .env.local   # keep .env.local out of git (already in .gitignore)
+cp .env.example .env
 ```
 
-`.env` ships with safe development defaults:
+The defaults are suitable for local development:
 
 | Variable          | Default value                                           |
 |-------------------|---------------------------------------------------------|
-| `POSTGRES_DB`     | `reports`                                               |
-| `POSTGRES_USER`   | `postgres`                                              |
-| `POSTGRES_PASSWORD` | `changeme_in_prod`                                    |
-| `POSTGRES_DSN`    | `postgresql://writer:changeme_in_prod@postgres:5432/reports` |
-| `REPORT_ENCRYPTION_KEY` | `dev-only-change-me`                             |
+| `POSTGRES_DB`              | `reports`                                               |
+| `POSTGRES_USER`            | `postgres`                                              |
+| `POSTGRES_PASSWORD`        | `changeme_in_prod`                                      |
+| `POSTGRES_DSN`             | `postgresql://writer:changeme_in_prod@postgres:5432/reports` |
+| `REPORT_ENCRYPTION_KEY`    | `dev-only-change-me`                                    |
+| `ANALYTICS_POSTGRES_DSN`   | `postgresql://analytics:analytics_dev_password@postgres:5432/reports` |
 
 **Change `POSTGRES_PASSWORD`, `POSTGRES_DSN`, and `REPORT_ENCRYPTION_KEY` before any non-local deployment.**
 
@@ -124,13 +171,19 @@ cp .env .env.local   # keep .env.local out of git (already in .gitignore)
 docker compose up --build
 ```
 
-All services start in dependency order. `tasking-api` becomes reachable only after every downstream service passes its health check.
+All services start in dependency order. `tasking-api` becomes reachable only after every downstream service passes its health check, so the first boot can take a bit while PostgreSQL and `pipeline-server` come up.
 
 To run in the background:
 
 ```bash
 docker compose up --build -d
 docker compose logs -f   # stream logs
+```
+
+To check whether the host API is ready:
+
+```bash
+curl -sS http://127.0.0.1:8080/health
 ```
 
 To stop and remove containers (data volume is preserved):
@@ -157,6 +210,8 @@ curl -X POST http://localhost:8080/tasks \
 
 The API forwards the request to `pipeline-server`, which runs the OpenVINO inference pipeline and persists detection results via `reasoning-service` → `postgres-writer` → PostgreSQL.
 The full run now also persists stage artifacts from `tasking-api`, the DL Streamer bridge inside `pipeline-server`, and `reasoning-service`, so the database contains both the final reports and the intermediate pipeline outputs.
+
+If you use the sample requests, make sure the referenced `.mp4` filenames exist under `videos/`.
 
 There is one ready-to-curl JSON body per video under `samples/task-requests/`.
 For the full list of per-video curl commands, see [samples/task-requests/README.md](samples/task-requests/README.md).
